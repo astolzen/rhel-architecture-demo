@@ -87,8 +87,12 @@ Local image tags:
 |-------|-----|
 | UBI PostgreSQL | `localhost/workshop-postgres:18-ubi10` |
 | UBI pgAdmin | `localhost/workshop-pgadmin:ubi9` |
-| Hardened PostgreSQL | `localhost/hi-postgresql:latest` |
+| Hardened PostgreSQL | `localhost/hi-postgresql:latest` (built from `hi/postgresql:18`) |
 | Hardened pgAdmin | `localhost/workshop-pgadmin:hi-python` |
+
+Hardened Postgres is pinned to **major 18** so it can reuse the UBI `pgdata`
+volume (UBI workshop image is also PostgreSQL 18). `hi/postgresql:latest` may
+track a newer major and would refuse the existing data directory.
 
 ## Demo sequence
 

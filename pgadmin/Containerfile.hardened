@@ -1,11 +1,23 @@
 # Workshop demo — pgAdmin on Hardened Python 3 (builder → runtime)
 # Catalog: https://images.redhat.com/
+# Runtime image has no shell and often no /usr/bin/env — launch with python3 explicitly.
 
 FROM registry.access.redhat.com/hi/python:latest-builder AS build
 USER root
 WORKDIR /opt/pgadmin-build
-RUN mkdir -p /opt/pgadmin \
- && python3 -m pip install --no-cache-dir --prefix=/opt/pgadmin 'pgadmin4' 'markupsafe' 'Werkzeug'
+RUN mkdir -p /opt/pgadmin/bin \
+ && python3 -m pip install --no-cache-dir --prefix=/opt/pgadmin 'pgadmin4' 'markupsafe' 'Werkzeug' \
+ && PYVER=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])') \
+ && printf '%s' "/opt/pgadmin/lib/python${PYVER}/site-packages:/opt/pgadmin/lib64/python${PYVER}/site-packages" \
+      > /opt/pgadmin/PYTHONPATH \
+ && printf '%s\n' \
+      'import os, sys' \
+      'p = open("/opt/pgadmin/PYTHONPATH", encoding="utf-8").read().strip()' \
+      'os.environ["PYTHONPATH"] = p + ((":" + os.environ["PYTHONPATH"]) if os.environ.get("PYTHONPATH") else "")' \
+      'sys.path[:0] = [x for x in p.split(":") if x]' \
+      'from pgadmin4.pgAdmin4 import main' \
+      'main()' \
+      > /opt/pgadmin/bin/run_pgadmin.py
 
 FROM registry.access.redhat.com/hi/python:latest
 USER root
@@ -16,7 +28,5 @@ ENV PATH="/opt/pgadmin/bin:${PATH}" \
     PGADMIN_LISTEN_PORT=80 \
     PGADMIN_CONFIG_SERVER_MODE=False \
     PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
-# pip --prefix may land purelib under lib/ and platlib under lib64/
-ENV PYTHONPATH="/opt/pgadmin/lib/python3.14/site-packages:/opt/pgadmin/lib64/python3.14/site-packages:${PYTHONPATH}"
 EXPOSE 80
-CMD ["pgadmin4"]
+CMD ["python3", "/opt/pgadmin/bin/run_pgadmin.py"]

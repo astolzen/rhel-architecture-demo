@@ -1,6 +1,6 @@
 # Workshop demo — PostgreSQL from Red Hat Hardened Images (local tag only).
-# Build pulls the catalog image and tags it for the lab (no private registry).
+# Pin major 18 to match workshop UBI postgres (PG 18) so the shared pgdata volume works.
 # Catalog: https://images.redhat.com/
-FROM registry.access.redhat.com/hi/postgresql:latest
+FROM registry.access.redhat.com/hi/postgresql:18
 
-LABEL description="Workshop demo — Hardened Images PostgreSQL"
+LABEL description="Workshop demo — Hardened Images PostgreSQL 18"

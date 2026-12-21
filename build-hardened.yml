@@ -15,6 +15,8 @@
         path: "{{ playbook_dir }}/postgres"
         build:
           file: Containerfile.hardened
+          force_rm: true
+        force: true
         state: build
 
     - name: Build workshop pgAdmin (hardened Python)
@@ -23,4 +25,6 @@
         path: "{{ playbook_dir }}/pgadmin"
         build:
           file: Containerfile.hardened
+          force_rm: true
+        force: true
         state: build
