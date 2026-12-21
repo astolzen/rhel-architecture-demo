@@ -1,0 +1,34 @@
+# Workshop demo — PostgreSQL 18 on UBI 10
+# AppStream on UBI alone may not ship postgresql-server; use PGDG for PG 18.
+FROM registry.access.redhat.com/ubi10/ubi:latest
+
+LABEL description="Workshop demo — PostgreSQL 18 on UBI 10" \
+      io.openshift.expose-services="5432:postgresql"
+
+USER root
+RUN dnf -y update \
+ && dnf -y install ca-certificates \
+ && dnf -y install https://download.postgresql.org/pub/repos/yum/reporpms/EL-10-x86_64/pgdg-redhat-repo-latest.noarch.rpm \
+ && dnf -qy module disable postgresql || true \
+ && dnf -y install postgresql18-server postgresql18-contrib \
+ && dnf clean all \
+ && mkdir -p /var/lib/pgsql/data \
+ && chown -R postgres:postgres /var/lib/pgsql \
+ && ln -sfn /usr/pgsql-18/bin/postgres /usr/local/bin/postgres \
+ && ln -sfn /usr/pgsql-18/bin/initdb /usr/local/bin/initdb \
+ && ln -sfn /usr/pgsql-18/bin/pg_ctl /usr/local/bin/pg_ctl \
+ && ln -sfn /usr/pgsql-18/bin/psql /usr/local/bin/psql \
+ && ln -sfn /usr/pgsql-18/bin/pg_isready /usr/local/bin/pg_isready
+
+ENV PGDATA=/var/lib/pgsql/data \
+    POSTGRES_USER=app \
+    POSTGRES_PASSWORD=workshop \
+    POSTGRES_DB=appdb \
+    PATH="/usr/pgsql-18/bin:${PATH}"
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+USER postgres
+EXPOSE 5432
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

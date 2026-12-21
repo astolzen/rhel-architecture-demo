@@ -1,0 +1,84 @@
+---
+# Register the workshop Postgres server inside the running pgAdmin container.
+# Uses setup.py load-servers (same pod network → Host=localhost).
+- name: Configure pgAdmin workshop database access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    pgadmin_config_dir: "{{ demo_home }}/pgadmin"
+
+  tasks:
+    - name: Wait for pgAdmin HTTP
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ port_pgadmin }}/"
+        status_code: [200, 302]
+      register: pgadmin_http
+      until: pgadmin_http is succeeded
+      retries: 30
+      delay: 2
+
+    - name: Ensure pgAdmin config directory on host
+      ansible.builtin.file:
+        path: "{{ pgadmin_config_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Write pgAdmin servers.json
+      ansible.builtin.template:
+        src: pgadmin-servers.json.j2
+        dest: "{{ pgadmin_config_dir }}/servers.json"
+        mode: "0644"
+
+    - name: Write pgpass for workshop DB
+      ansible.builtin.copy:
+        dest: "{{ pgadmin_config_dir }}/pgpass"
+        content: "localhost:{{ port_postgres }}:{{ postgres_db }}:{{ postgres_user }}:{{ postgres_password }}\n"
+        mode: "0600"
+
+    - name: Copy servers.json into pgAdmin container
+      containers.podman.podman_container_copy:
+        container: "{{ ctr_pgadmin }}"
+        src: "{{ pgadmin_config_dir }}/servers.json"
+        dest: /tmp/servers.json
+
+    - name: Copy pgpass into pgAdmin container
+      containers.podman.podman_container_copy:
+        container: "{{ ctr_pgadmin }}"
+        src: "{{ pgadmin_config_dir }}/pgpass"
+        dest: /tmp/pgpass
+
+    # Hardened image has no chmod/sh — use python3 (present in both UBI and hi-python).
+    - name: Restrict pgpass permissions in container
+      containers.podman.podman_container_exec:
+        name: "{{ ctr_pgadmin }}"
+        argv:
+          - python3
+          - -c
+          - import os; os.chmod("/tmp/pgpass", 0o600)
+
+    # UBI pip: /usr/local/lib/python*/... ; hardened hi-python: /opt/pgadmin/lib{,64}/python*/...
+    - name: Resolve pgAdmin setup.py path
+      containers.podman.podman_container_exec:
+        name: "{{ ctr_pgadmin }}"
+        argv:
+          - python3
+          - -c
+          - import glob, sys; hits = glob.glob("/usr/local/lib/python*/site-packages/pgadmin4/setup.py") + glob.glob("/opt/pgadmin/lib*/python*/site-packages/pgadmin4/setup.py"); sys.exit("setup.py not found") if not hits else print(hits[0])
+      register: pgadmin_setup_py
+      changed_when: false
+      failed_when: pgadmin_setup_py.rc != 0 or (pgadmin_setup_py.stdout | trim | length) == 0
+
+    - name: Import workshop server into pgAdmin
+      containers.podman.podman_container_exec:
+        name: "{{ ctr_pgadmin }}"
+        argv:
+          - python3
+          - "{{ pgadmin_setup_py.stdout | trim }}"
+          - load-servers
+          - /tmp/servers.json
+          - --replace
+          - --user
+          - "{{ pgadmin_email }}"

@@ -1,0 +1,13 @@
+---
+# Remove UBI pod and its containers. Does not delete pgdata_host.
+- name: Delete UBI demo pod
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Remove UBI pod
+      containers.podman.podman_pod:
+        name: "{{ pod_ubi }}"
+        state: absent

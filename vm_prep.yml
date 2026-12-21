@@ -1,0 +1,48 @@
+---
+# One-time (or re-runnable) prep on the lab VM itself.
+# Only playbook that uses privilege escalation.
+- name: Prepare demo VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+
+  tasks:
+    # Galaxy collections are installed manually before this playbook (see README).
+    - name: Install container tools, Cockpit, and seed DB client libs
+      ansible.builtin.dnf:
+        name:
+          - container-tools
+          - cockpit
+          - cockpit-podman
+          - python3-psycopg2
+        state: present
+
+    - name: Enable and start Podman socket
+      ansible.builtin.systemd:
+        name: podman.socket
+        enabled: true
+        state: started
+
+    - name: Enable and start Cockpit
+      ansible.builtin.systemd:
+        name: cockpit.socket
+        enabled: true
+        state: started
+
+    # pgAdmin publishes host port 8080 — allow external access to the demo UI
+    - name: Open firewall port 8080 for demo pgAdmin
+      ansible.posix.firewalld:
+        port: 8080/tcp
+        permanent: true
+        immediate: true
+        state: enabled
+
+    # Rootless Podman without an interactive login session
+    - name: Enable lingering for current user
+      ansible.builtin.file:
+        path: "/var/lib/systemd/linger/{{ lookup('env', 'USER') }}"
+        state: touch
+        modification_time: preserve
+        access_time: preserve
+        mode: "0644"

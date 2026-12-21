@@ -1,0 +1,48 @@
+---
+# Create UBI Postgres + pgAdmin pod (rootless, current user). Keeps data under pgdata_host.
+# Requires images from build-ubi.yml (localhost/workshop-*).
+- name: Create UBI demo pod
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    # Persistent volume on the host — survives pod delete for the hardened swap demo.
+    # No mode: after first :U mount, pgdata is owned by the container UID and chmod fails.
+    - name: Ensure pgdata directory exists
+      ansible.builtin.file:
+        path: "{{ pgdata_host }}"
+        state: directory
+
+    - name: Create UBI pod
+      containers.podman.podman_pod:
+        name: "{{ pod_ubi }}"
+        state: started
+        ports:
+          - "{{ port_postgres }}:5432"
+          - "{{ port_pgadmin }}:{{ pgadmin_container_port }}"
+
+    - name: Start PostgreSQL (UBI)
+      containers.podman.podman_container:
+        name: "{{ ctr_postgres }}"
+        image: "{{ image_postgres_ubi }}"
+        pod: "{{ pod_ubi }}"
+        state: started
+        pull: never
+        env:
+          POSTGRES_USER: "{{ postgres_user }}"
+          POSTGRES_PASSWORD: "{{ postgres_password }}"
+          POSTGRES_DB: "{{ postgres_db }}"
+          PGDATA: "{{ pgdata_container_ubi }}"
+        volume:
+          - "{{ pgdata_host }}:{{ pgdata_container_ubi }}:Z,U"
+
+    - name: Start pgAdmin (UBI)
+      containers.podman.podman_container:
+        name: "{{ ctr_pgadmin }}"
+        image: "{{ image_pgadmin_ubi }}"
+        pod: "{{ pod_ubi }}"
+        state: started
+        pull: never
+        env: "{{ pgadmin_env }}"

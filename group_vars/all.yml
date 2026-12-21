@@ -1,0 +1,41 @@
+---
+# Demo defaults — workshop credentials, not for production.
+# Images are built locally (build-ubi.yml / build-hardened.yml); no private registry.
+
+demo_home: "{{ lookup('env', 'HOME') }}/workshop-demo"
+pgdata_host: "{{ demo_home }}/data/pgdata"
+
+pod_ubi: dbstack-ubi
+pod_hardened: dbstack-hardened
+ctr_postgres: postgres
+ctr_pgadmin: pgadmin
+
+port_postgres: 5432
+port_pgadmin: 8080
+pgadmin_container_port: 5050
+
+postgres_user: app
+postgres_password: workshop
+postgres_db: appdb
+pgadmin_email: admin@example.com
+pgadmin_password: workshop
+pgadmin_server_name: Workshop PostgreSQL
+
+# Local image names (podman build -t …); created by build-ubi / build-hardened
+image_postgres_ubi: localhost/workshop-postgres:18-ubi10
+image_pgadmin_ubi: localhost/workshop-pgadmin:ubi9
+image_postgres_hi: localhost/hi-postgresql:latest
+image_pgadmin_hi: localhost/workshop-pgadmin:hi-python
+
+pgdata_container_ubi: /var/lib/pgsql/data
+pgdata_container_hi: /var/lib/postgresql/data
+
+pgadmin_env:
+  PGADMIN_DEFAULT_EMAIL: "{{ pgadmin_email }}"
+  PGADMIN_DEFAULT_PASSWORD: "{{ pgadmin_password }}"
+  PGADMIN_SETUP_EMAIL: "{{ pgadmin_email }}"
+  PGADMIN_SETUP_PASSWORD: "{{ pgadmin_password }}"
+  PGADMIN_CONFIG_DEFAULT_SERVER: "0.0.0.0"
+  PGADMIN_CONFIG_DEFAULT_SERVER_PORT: "5050"
+  PGADMIN_CONFIG_SERVER_MODE: "False"
+  PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"

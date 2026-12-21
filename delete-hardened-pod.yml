@@ -1,0 +1,13 @@
+---
+# Remove hardened pod and its containers. Does not delete pgdata_host.
+- name: Delete hardened demo pod
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Remove hardened pod
+      containers.podman.podman_pod:
+        name: "{{ pod_hardened }}"
+        state: absent

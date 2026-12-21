@@ -1,0 +1,48 @@
+---
+# Create hardened Postgres + pgAdmin pod (rootless, current user). Reuses the same pgdata_host.
+# Requires images from build-hardened.yml (localhost/hi-postgresql, localhost/workshop-pgadmin:hi-python).
+- name: Create hardened demo pod
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    # Same host directory as the UBI run — teaching point for image swap without data loss.
+    # No mode: after first :U mount, pgdata is owned by the container UID and chmod fails.
+    - name: Ensure pgdata directory exists
+      ansible.builtin.file:
+        path: "{{ pgdata_host }}"
+        state: directory
+
+    - name: Create hardened pod
+      containers.podman.podman_pod:
+        name: "{{ pod_hardened }}"
+        state: started
+        ports:
+          - "{{ port_postgres }}:5432"
+          - "{{ port_pgadmin }}:{{ pgadmin_container_port }}"
+
+    - name: Start PostgreSQL (hardened)
+      containers.podman.podman_container:
+        name: "{{ ctr_postgres }}"
+        image: "{{ image_postgres_hi }}"
+        pod: "{{ pod_hardened }}"
+        state: started
+        pull: never
+        env:
+          POSTGRES_USER: "{{ postgres_user }}"
+          POSTGRES_PASSWORD: "{{ postgres_password }}"
+          POSTGRES_DB: "{{ postgres_db }}"
+          PGDATA: "{{ pgdata_container_hi }}"
+        volume:
+          - "{{ pgdata_host }}:{{ pgdata_container_hi }}:Z,U"
+
+    - name: Start pgAdmin (hardened)
+      containers.podman.podman_container:
+        name: "{{ ctr_pgadmin }}"
+        image: "{{ image_pgadmin_hi }}"
+        pod: "{{ pod_hardened }}"
+        state: started
+        pull: never
+        env: "{{ pgadmin_env }}"

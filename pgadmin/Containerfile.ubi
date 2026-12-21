@@ -1,0 +1,19 @@
+# Workshop demo — pgAdmin on UBI 9
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+LABEL description="Workshop demo — pgAdmin on UBI 9"
+
+USER root
+RUN dnf -y update \
+ && dnf -y install python3 python3-pip \
+ && pip3 install --no-cache-dir pgadmin4 \
+ && dnf clean all
+
+ENV PGADMIN_DEFAULT_EMAIL=admin@example.com \
+    PGADMIN_DEFAULT_PASSWORD=workshop \
+    PGADMIN_LISTEN_PORT=80 \
+    PGADMIN_CONFIG_SERVER_MODE=False \
+    PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
+
+EXPOSE 80
+CMD ["pgadmin4"]

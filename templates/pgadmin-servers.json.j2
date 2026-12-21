@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "{{ pgadmin_server_name }}",
+      "Group": "Servers",
+      "Host": "localhost",
+      "Port": {{ port_postgres }},
+      "MaintenanceDB": "{{ postgres_db }}",
+      "Username": "{{ postgres_user }}",
+      "PassFile": "/tmp/pgpass",
+      "SSLMode": "prefer"
+    }
+  }
+}

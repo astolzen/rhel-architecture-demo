@@ -1,0 +1,50 @@
+---
+# Seed workshop.demo_customers in the running Postgres (either pod). Idempotent.
+# Run after create-ubi-pod.yml once Postgres accepts connections on localhost:5432.
+- name: Seed demo database
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Ensure workshop schema
+      community.postgresql.postgresql_query:
+        login_host: 127.0.0.1
+        login_port: "{{ port_postgres }}"
+        login_user: "{{ postgres_user }}"
+        login_password: "{{ postgres_password }}"
+        login_db: "{{ postgres_db }}"
+        query: CREATE SCHEMA IF NOT EXISTS workshop
+
+    - name: Ensure demo_customers table
+      community.postgresql.postgresql_query:
+        login_host: 127.0.0.1
+        login_port: "{{ port_postgres }}"
+        login_user: "{{ postgres_user }}"
+        login_password: "{{ postgres_password }}"
+        login_db: "{{ postgres_db }}"
+        query: |
+          CREATE TABLE IF NOT EXISTS workshop.demo_customers (
+              id          integer PRIMARY KEY,
+              company     text NOT NULL,
+              rhel_host   text NOT NULL,
+              note        text NOT NULL
+          )
+
+    - name: Upsert demo rows
+      community.postgresql.postgresql_query:
+        login_host: 127.0.0.1
+        login_port: "{{ port_postgres }}"
+        login_user: "{{ postgres_user }}"
+        login_password: "{{ postgres_password }}"
+        login_db: "{{ postgres_db }}"
+        query: |
+          INSERT INTO workshop.demo_customers (id, company, rhel_host, note) VALUES
+              (1, 'Example Corp', 'rhel8-legacy', 'Was stuck on RPM-installed middleware'),
+              (2, 'Contoso Bank', 'rhel9-app01',  'Candidate for podman run + UBI'),
+              (3, 'Adventure Works', 'rhel8-db', 'Show persistence across image swap')
+          ON CONFLICT (id) DO UPDATE SET
+              company   = EXCLUDED.company,
+              rhel_host = EXCLUDED.rhel_host,
+              note      = EXCLUDED.note

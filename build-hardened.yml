@@ -1,0 +1,26 @@
+---
+# Build hardened Postgres + pgAdmin images locally (no push, no private registry).
+# Postgres: FROM registry.access.redhat.com/hi/postgresql (may need RH registry auth).
+# pgAdmin: multi-stage build on hi/python.
+- name: Build hardened demo images
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Build / tag Hardened Images PostgreSQL
+      containers.podman.podman_image:
+        name: "{{ image_postgres_hi }}"
+        path: "{{ playbook_dir }}/postgres"
+        build:
+          file: Containerfile.hardened
+        state: build
+
+    - name: Build workshop pgAdmin (hardened Python)
+      containers.podman.podman_image:
+        name: "{{ image_pgadmin_hi }}"
+        path: "{{ playbook_dir }}/pgadmin"
+        build:
+          file: Containerfile.hardened
+        state: build
