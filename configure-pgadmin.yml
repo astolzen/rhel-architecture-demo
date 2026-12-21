@@ -71,9 +71,21 @@
       changed_when: false
       failed_when: pgadmin_setup_py.rc != 0 or (pgadmin_setup_py.stdout | trim | length) == 0
 
+    # Hardened hi-python stores site-packages path in /opt/pgadmin/PYTHONPATH (build-time).
+    - name: Read optional hardened PYTHONPATH marker
+      containers.podman.podman_container_exec:
+        name: "{{ ctr_pgadmin }}"
+        argv:
+          - python3
+          - -c
+          - import os; print(open("/opt/pgadmin/PYTHONPATH", encoding="utf-8").read().strip() if os.path.exists("/opt/pgadmin/PYTHONPATH") else "")
+      register: pgadmin_pythonpath
+      changed_when: false
+
     - name: Import workshop server into pgAdmin
       containers.podman.podman_container_exec:
         name: "{{ ctr_pgadmin }}"
+        env: "{{ {'PYTHONPATH': (pgadmin_pythonpath.stdout | trim)} if (pgadmin_pythonpath.stdout | default('') | trim | length) > 0 else {} }}"
         argv:
           - python3
           - "{{ pgadmin_setup_py.stdout | trim }}"

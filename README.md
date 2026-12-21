@@ -134,8 +134,11 @@ database **`appdb`**, user `app`). After login you should see the server under
 
 It works for **both** pgAdmin images: UBI (`workshop-pgadmin:ubi9`) and
 hardened (`workshop-pgadmin:hi-python`). The playbook finds `setup.py` under
-`/usr/local/...` or `/opt/pgadmin/...` and uses `python3` for pgpass permissions
-(hardened has no `chmod`/`sh`).
+`/usr/local/...` or `/opt/pgadmin/...`, uses `python3` for pgpass permissions
+(hardened has no `chmod`/`sh`), and sets `PYTHONPATH` from
+`/opt/pgadmin/PYTHONPATH` when that marker exists (hardened image).
+
+See [CHANGELOG.md](CHANGELOG.md) for recent fixes.
 
 ## Teaching point
 
@@ -144,3 +147,6 @@ hardened images reuses the same directory, so the demo database is unchanged.
 Create playbooks do not force `mode` on `pgdata` after the first `:U` mount
 (ownership becomes the container UID). Everything runs in **userspace** as the
 logged-in lab user (rootless Podman).
+
+To wipe lab data after `:U` mounts, delete inside the user namespace, e.g.
+`podman unshare rm -rf ~/workshop-demo` (plain `rm` may hit permission errors).
