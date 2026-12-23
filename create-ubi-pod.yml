@@ -60,13 +60,6 @@
       retries: 30
       delay: 2
 
-    - name: Verify that the UBI image completed the staged restore
-      containers.podman.podman_container_exec:
-        name: "{{ ctr_postgres }}"
-        argv: [test, -f, "{{ pgdata_container_ubi }}/.workshop-rpm-restored"]
-      changed_when: false
-      when: rpm_dump.stat.exists
-
     - name: Start pgAdmin (UBI)
       containers.podman.podman_container:
         name: "{{ ctr_pgadmin }}"

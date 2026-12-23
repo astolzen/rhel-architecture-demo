@@ -8,9 +8,11 @@ All notable changes to this workshop demo are documented here.
 
 - `setup-rpm.yml` installs native PostgreSQL 18 from RHEL AppStream and pgAdmin
   from the upstream web RPM. The workshop seeds the database on the host first.
-- `migrate-rpm-to-container.yml` stages a verified logical dump and disables the
-  native services without removing their data. UBI restores the dump on its
-  first boot; the hardened pod reuses the same PostgreSQL data directory.
+- `migrate-rpm-to-container.yml` uses `community.postgresql.postgresql_db` to
+  dump the native database, replacing any previous archive. It disables the
+  native services only after the dump succeeds. UBI restores the archive on
+  first boot; the hardened pod reuses the same PostgreSQL data directory. The
+  native cluster is kept for rollback.
 - The runbook explains how to verify the migrated rows in pgAdmin's Query Tool
   and how to roll back to the original RPM stack.
 

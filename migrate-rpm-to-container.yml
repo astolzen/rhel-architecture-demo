@@ -1,33 +1,44 @@
 ---
-# Dump as the rootless Podman user; use sudo only to manage the native services.
-- name: Stage native PostgreSQL data and release the workshop ports
+# Dump as the rootless Podman user; use sudo only to stop the native services.
+- name: Dump the native database and release the workshop ports
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
 
   tasks:
-    - name: Check that the native PostgreSQL service is running
-      become: true
-      ansible.builtin.command:
-        argv: [systemctl, is-active, --quiet, "{{ rpm_postgres_service }}"]
-      changed_when: false
+    - name: Create the persistent container data directory
+      ansible.builtin.file:
+        path: "{{ pgdata_host }}"
+        state: directory
 
-    - name: Stage and verify the dump before stopping either service
-      ansible.builtin.command:
-        argv:
-          - /bin/bash
-          - "{{ playbook_dir }}/scripts/stage-rpm-db.sh"
-          - "{{ pgdata_host }}"
-          - "{{ rpm_dump_host }}"
-          - "{{ rpm_postgres_socket }}"
-          - "{{ port_postgres | string }}"
-          - "{{ postgres_user }}"
-          - "{{ postgres_db }}"
-      environment:
-        PGPASSWORD: "{{ postgres_password }}"
-      register: rpm_stage
-      changed_when: rpm_stage.rc == 0
+    - name: Create a private directory for the dump
+      ansible.builtin.file:
+        path: "{{ rpm_dump_host | dirname }}"
+        state: directory
+        mode: '0700'
+
+    # Podman's :U mount may have changed the old archive's owner.
+    - name: Remove the previous dump before replacing it
+      ansible.builtin.file:
+        path: "{{ rpm_dump_host }}"
+        state: absent
+
+    - name: Dump the workshop database through the native PostgreSQL socket
+      community.postgresql.postgresql_db:
+        name: "{{ postgres_db }}"
+        login_unix_socket: "{{ rpm_postgres_socket }}"
+        login_port: "{{ port_postgres }}"
+        login_user: "{{ postgres_user }}"
+        login_password: "{{ postgres_password }}"
+        state: dump
+        target: "{{ rpm_dump_host }}"
+        target_opts: --format=custom --no-password
+
+    - name: Restrict the dump file permissions
+      ansible.builtin.file:
+        path: "{{ rpm_dump_host }}"
+        mode: '0600'
 
     - name: Stop and disable the native services without removing packages or data
       become: true

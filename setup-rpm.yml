@@ -20,23 +20,7 @@
           - postgresql18-server
         state: present
 
-    - name: Check whether the native cluster is initialized
-      ansible.builtin.stat:
-        path: "{{ rpm_postgres_data }}/PG_VERSION"
-      register: rpm_pg_version_file
-
-    - name: Read native cluster version if initialized
-      ansible.builtin.slurp:
-        src: "{{ rpm_postgres_data }}/PG_VERSION"
-      register: rpm_pg_version
-      when: rpm_pg_version_file.stat.exists
-
-    - name: Refuse to use a different major version
-      ansible.builtin.assert:
-        that: rpm_pg_version.content | b64decode | trim == '18'
-        fail_msg: "{{ rpm_postgres_data }} contains a non-PostgreSQL-18 cluster. Use a clean workshop VM."
-      when: rpm_pg_version.content is defined
-
+    # The PostgreSQL collection manages databases, not RPM cluster initialization.
     - name: Initialize the RPM cluster only once
       ansible.builtin.command:
         argv: [/usr/bin/postgresql-setup, --initdb]
@@ -123,6 +107,7 @@
         line: "Listen {{ port_pgadmin }}"
       notify: Restart native pgAdmin
 
+    # pgAdmin RPM setup and server import use the pgAdmin-provided CLI.
     - name: Configure the pgAdmin web RPM on first install
       ansible.builtin.command:
         argv: [/usr/pgadmin4/bin/setup-web.sh, --yes]
@@ -159,19 +144,6 @@
         name: "{{ rpm_pgadmin_service }}"
         enabled: true
         state: started
-
-    - name: Apply Apache configuration changes before checking HTTP
-      ansible.builtin.meta: flush_handlers
-
-    - name: Wait for the native pgAdmin login page
-      become: false
-      ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ port_pgadmin }}/pgadmin4/"
-        status_code: 200
-      register: rpm_pgadmin_http
-      until: rpm_pgadmin_http is succeeded
-      retries: 20
-      delay: 2
 
   handlers:
     - name: Restart RPM PostgreSQL

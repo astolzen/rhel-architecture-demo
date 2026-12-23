@@ -74,7 +74,7 @@ credentials.
 | `vm_prep.yml` | yes | Host prep |
 | `setup-rpm.yml` | yes | Install and configure native PostgreSQL 18 and pgAdmin |
 | `seed-demo-db.yml` | no | Add the demo table and rows (run in the RPM phase) |
-| `migrate-rpm-to-container.yml` | yes | Stage a verified dump, then stop and disable the native services |
+| `migrate-rpm-to-container.yml` | yes | Dump the native database, then stop and disable the native services |
 | `build-ubi.yml` | no | Build local UBI Postgres + pgAdmin images |
 | `create-ubi-pod.yml` | no | Start the UBI pod and restore the staged dump on first boot |
 | `configure-pgadmin.yml` | no | Register workshop DB in containerized pgAdmin (UBI **and** hardened) |
@@ -170,14 +170,14 @@ to rerun it.
 
 ### What the migration copies
 
-- `scripts/stage-rpm-db.sh` creates `~/workshop-demo/data/pgdata` for the container
-  and uses PostgreSQL 18's `pg_dump` to read `appdb` through the native Unix
-  socket. It verifies the custom-format archive and publishes it as
+- `migrate-rpm-to-container.yml` creates `~/workshop-demo/data/pgdata` and uses
+  `community.postgresql.postgresql_db` to dump `appdb` through the native Unix
+  socket. It writes a custom-format archive to
   `~/workshop-demo/data/migration/appdb.dump` (mode `0600`). The dump is next to
   `pgdata`, not inside it, because `initdb` requires an empty directory.
-- If a dump is already staged or `pgdata` is nonempty, the script refuses to
-  overwrite anything. The playbook only stops and disables `httpd.service` and
-  `postgresql.service` after staging succeeds. It leaves the RPMs, the native
+- Rerunning the migration with the native services running replaces the previous
+  dump, not either database. The playbook only stops and disables `httpd.service`
+  and `postgresql.service` after the dump succeeds. It leaves the RPMs, the native
   cluster at `/var/lib/pgsql/data`, and native pgAdmin configuration intact.
 - On UBI's first boot, Podman mounts the archive read-only. PostgreSQL creates a
   new cluster and restores the database in one transaction as `app`, without
@@ -186,7 +186,7 @@ to rerun it.
   don't continue to hardened with an incomplete cluster. Before retrying, remove
   the UBI pod and move the failed **container** `pgdata` directory aside with
   `podman unshare mv ~/workshop-demo/data/pgdata ~/workshop-demo/data/pgdata.failed`
-  (choose an unused destination). Keep the verified dump and rerun UBI creation.
+  (choose an unused destination). Keep the dump and rerun UBI creation.
 
 ### Roll back to the native stack
 
@@ -236,9 +236,10 @@ Create playbooks do not force `mode` on `pgdata` after the first `:U` mount
 (ownership becomes the container UID). The container stages run as the logged-in
 lab user (rootless Podman); the RPM phase uses system services.
 
-To repeat the migration from RPM, first remove any active pod and move the
-previous `~/workshop-demo/data` directory aside (both `pgdata` and the staged
-archive must be clear). If you instead want to delete the container-side lab
-files, use `podman unshare rm -rf ~/workshop-demo` after removing the pod.
+To repeat the migration from RPM, remove any active pod, move the container
+`pgdata` directory aside, and re-enable the native services. The migration
+replaces the staged archive automatically. If you instead want to delete the
+container-side lab files, use `podman unshare rm -rf ~/workshop-demo` after
+removing the pod.
 After `:U` mounts, plain `rm` may hit permission errors. This doesn't touch the
 RPM database.
