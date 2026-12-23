@@ -1,6 +1,6 @@
 ---
 # One-time (or re-runnable) prep on the lab VM itself.
-# Only playbook that uses privilege escalation.
+# Also run setup-rpm.yml and migrate-rpm-to-container.yml with sudo available.
 - name: Prepare demo VM
   hosts: localhost
   connection: local

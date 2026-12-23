@@ -7,7 +7,9 @@
       "Port": {{ port_postgres }},
       "MaintenanceDB": "{{ postgres_db }}",
       "Username": "{{ postgres_user }}",
-      "PassFile": "/tmp/pgpass",
+{% if pgadmin_passfile | default('/tmp/pgpass') %}
+      "PassFile": {{ pgadmin_passfile | default('/tmp/pgpass') | to_json }},
+{% endif %}
       "SSLMode": "prefer"
     }
   }

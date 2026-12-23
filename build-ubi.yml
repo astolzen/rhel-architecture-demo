@@ -10,6 +10,8 @@
     - name: Build workshop PostgreSQL (UBI 10)
       containers.podman.podman_image:
         name: "{{ image_postgres_ubi }}"
+        # Re-evaluate the entrypoint even when an older workshop tag exists.
+        force: true
         path: "{{ playbook_dir }}/postgres"
         build:
           file: Containerfile.ubi

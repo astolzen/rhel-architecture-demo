@@ -1,0 +1,2 @@
+# The VM and the UBI image execute these scripts with Bash.
+*.sh text eol=lf

@@ -1,6 +1,6 @@
 ---
-# Seed workshop.demo_customers in the running Postgres (either pod). Idempotent.
-# Run after create-ubi-pod.yml once Postgres accepts connections on localhost:5432.
+# Seed workshop.demo_customers in the running PostgreSQL. Idempotent.
+# In the full demo, run after setup-rpm.yml and do not reseed after migration.
 - name: Seed demo database
   hosts: localhost
   connection: local

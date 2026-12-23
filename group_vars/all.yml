@@ -4,6 +4,14 @@
 
 demo_home: "{{ lookup('env', 'HOME') }}/workshop-demo"
 pgdata_host: "{{ demo_home }}/data/pgdata"
+rpm_dump_host: "{{ demo_home }}/data/migration/appdb.dump"
+rpm_dump_container: /run/workshop-rpm.dump
+
+# RHEL 10 AppStream PostgreSQL and upstream pgAdmin web RPM.
+rpm_postgres_service: postgresql.service
+rpm_postgres_data: /var/lib/pgsql/data
+rpm_postgres_socket: /var/run/postgresql
+rpm_pgadmin_service: httpd.service
 
 pod_ubi: dbstack-ubi
 pod_hardened: dbstack-hardened

@@ -1,0 +1,40 @@
+---
+# Dump as the rootless Podman user; use sudo only to manage the native services.
+- name: Stage native PostgreSQL data and release the workshop ports
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Check that the native PostgreSQL service is running
+      become: true
+      ansible.builtin.command:
+        argv: [systemctl, is-active, --quiet, "{{ rpm_postgres_service }}"]
+      changed_when: false
+
+    - name: Stage and verify the dump before stopping either service
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - "{{ playbook_dir }}/scripts/stage-rpm-db.sh"
+          - "{{ pgdata_host }}"
+          - "{{ rpm_dump_host }}"
+          - "{{ rpm_postgres_socket }}"
+          - "{{ port_postgres | string }}"
+          - "{{ postgres_user }}"
+          - "{{ postgres_db }}"
+      environment:
+        PGPASSWORD: "{{ postgres_password }}"
+      register: rpm_stage
+      changed_when: rpm_stage.rc == 0
+
+    - name: Stop and disable the native services without removing packages or data
+      become: true
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: false
+        state: stopped
+      loop:
+        - "{{ rpm_pgadmin_service }}"
+        - "{{ rpm_postgres_service }}"

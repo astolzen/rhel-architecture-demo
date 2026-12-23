@@ -15,6 +15,14 @@
         path: "{{ pgdata_host }}"
         state: directory
 
+    - name: Check for a staged native database archive
+      ansible.builtin.stat:
+        path: "{{ rpm_dump_host }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      register: rpm_dump
+
     - name: Create UBI pod
       containers.podman.podman_pod:
         name: "{{ pod_ubi }}"
@@ -35,8 +43,29 @@
           POSTGRES_PASSWORD: "{{ postgres_password }}"
           POSTGRES_DB: "{{ postgres_db }}"
           PGDATA: "{{ pgdata_container_ubi }}"
-        volume:
-          - "{{ pgdata_host }}:{{ pgdata_container_ubi }}:Z,U"
+          WORKSHOP_RPM_DUMP: "{{ rpm_dump_container if rpm_dump.stat.exists else '' }}"
+        volume: >-
+          {{ [pgdata_host ~ ':' ~ pgdata_container_ubi ~ ':Z,U'] +
+             ([rpm_dump_host ~ ':' ~ rpm_dump_container ~ ':ro,Z,U'] if rpm_dump.stat.exists else []) }}
+
+    - name: Wait for PostgreSQL to finish initialization and accept TCP connections
+      community.postgresql.postgresql_ping:
+        login_host: 127.0.0.1
+        login_port: "{{ port_postgres }}"
+        login_user: "{{ postgres_user }}"
+        login_password: "{{ postgres_password }}"
+        login_db: "{{ postgres_db }}"
+      register: ubi_postgres_ping
+      until: ubi_postgres_ping.is_available | default(false)
+      retries: 30
+      delay: 2
+
+    - name: Verify that the UBI image completed the staged restore
+      containers.podman.podman_container_exec:
+        name: "{{ ctr_postgres }}"
+        argv: [test, -f, "{{ pgdata_container_ubi }}/.workshop-rpm-restored"]
+      changed_when: false
+      when: rpm_dump.stat.exists
 
     - name: Start pgAdmin (UBI)
       containers.podman.podman_container:

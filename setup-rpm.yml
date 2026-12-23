@@ -1,0 +1,185 @@
+---
+# Dedicated RHEL 10 workshop VM: AppStream PostgreSQL and pgAdmin under Apache.
+- name: Set up native PostgreSQL 18 and pgAdmin
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+
+  vars:
+    # In web mode, let pgAdmin prompt for the database password on first connect.
+    pgadmin_passfile: ''
+    rpm_pgadmin_python: /usr/pgadmin4/venv/bin/python3
+    rpm_pgadmin_setup: /usr/pgadmin4/web/setup.py
+
+  tasks:
+    - name: Install PostgreSQL 18 from RHEL AppStream
+      ansible.builtin.dnf:
+        name:
+          - acl
+          - postgresql18-server
+        state: present
+
+    - name: Check whether the native cluster is initialized
+      ansible.builtin.stat:
+        path: "{{ rpm_postgres_data }}/PG_VERSION"
+      register: rpm_pg_version_file
+
+    - name: Read native cluster version if initialized
+      ansible.builtin.slurp:
+        src: "{{ rpm_postgres_data }}/PG_VERSION"
+      register: rpm_pg_version
+      when: rpm_pg_version_file.stat.exists
+
+    - name: Refuse to use a different major version
+      ansible.builtin.assert:
+        that: rpm_pg_version.content | b64decode | trim == '18'
+        fail_msg: "{{ rpm_postgres_data }} contains a non-PostgreSQL-18 cluster. Use a clean workshop VM."
+      when: rpm_pg_version.content is defined
+
+    - name: Initialize the RPM cluster only once
+      ansible.builtin.command:
+        argv: [/usr/bin/postgresql-setup, --initdb]
+        creates: "{{ rpm_postgres_data }}/PG_VERSION"
+
+    - name: Configure the native PostgreSQL listener
+      ansible.builtin.lineinfile:
+        path: "{{ rpm_postgres_data }}/postgresql.conf"
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+      loop:
+        - {regexp: '^#?\s*listen_addresses\s*=', line: "listen_addresses = 'localhost'"}
+        - {regexp: '^#?\s*port\s*=', line: "port = {{ port_postgres }}"}
+      notify: Restart RPM PostgreSQL
+
+    - name: Allow workshop role access by password on loopback and the native Unix socket
+      ansible.builtin.blockinfile:
+        path: "{{ rpm_postgres_data }}/pg_hba.conf"
+        insertbefore: BOF
+        marker: '# {mark} WORKSHOP ACCESS'
+        block: |
+          local "{{ postgres_db }}" "{{ postgres_user }}" scram-sha-256
+          host  "{{ postgres_db }}" "{{ postgres_user }}" 127.0.0.1/32 scram-sha-256
+          host  "{{ postgres_db }}" "{{ postgres_user }}" ::1/128 scram-sha-256
+      notify: Restart RPM PostgreSQL
+
+    - name: Enable and start native PostgreSQL
+      ansible.builtin.systemd_service:
+        name: "{{ rpm_postgres_service }}"
+        enabled: true
+        state: started
+
+    - name: Apply listener and authentication changes before connecting
+      ansible.builtin.meta: flush_handlers
+
+    - name: Configure the workshop database using local peer authentication
+      become_user: postgres
+      module_defaults:
+        community.postgresql.postgresql_user:
+          login_unix_socket: "{{ rpm_postgres_socket }}"
+          login_port: "{{ port_postgres }}"
+        community.postgresql.postgresql_db:
+          login_unix_socket: "{{ rpm_postgres_socket }}"
+          login_port: "{{ port_postgres }}"
+      block:
+        - name: Create the unprivileged database role
+          community.postgresql.postgresql_user:
+            name: "{{ postgres_user }}"
+            password: "{{ postgres_password }}"
+            role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION,NOBYPASSRLS
+          no_log: true
+
+        - name: Create the workshop database owned by the application role
+          community.postgresql.postgresql_db:
+            name: "{{ postgres_db }}"
+            owner: "{{ postgres_user }}"
+
+    - name: Import the upstream pgAdmin RPM signing key
+      ansible.builtin.rpm_key:
+        key: https://www.pgadmin.org/static/packages_pgadmin_org.pub
+        fingerprint: E8697E2EEF76C02D3A6332778881B2A8210976F2
+        state: present
+
+    - name: Configure the upstream pgAdmin repository
+      ansible.builtin.yum_repository:
+        name: workshop-pgadmin4
+        description: pgAdmin 4 for the workshop
+        baseurl: https://ftp.postgresql.org/pub/pgadmin/pgadmin4/yum/redhat/rhel-10-$basearch
+        gpgkey: https://www.pgadmin.org/static/packages_pgadmin_org.pub
+        gpgcheck: true
+        repo_gpgcheck: true
+        enabled: true
+
+    - name: Install pgAdmin web RPM and its Apache integration
+      ansible.builtin.dnf:
+        name: pgadmin4-web
+        state: present
+      notify: Restart native pgAdmin
+
+    - name: Use the workshop HTTP port for Apache on this dedicated VM
+      ansible.builtin.lineinfile:
+        path: /etc/httpd/conf/httpd.conf
+        regexp: '^Listen\s+[0-9]+\s*$'
+        line: "Listen {{ port_pgadmin }}"
+      notify: Restart native pgAdmin
+
+    - name: Configure the pgAdmin web RPM on first install
+      ansible.builtin.command:
+        argv: [/usr/pgadmin4/bin/setup-web.sh, --yes]
+        creates: /var/lib/pgadmin/pgadmin4.db
+      environment:
+        PGADMIN_SETUP_EMAIL: "{{ pgadmin_email }}"
+        PGADMIN_SETUP_PASSWORD: "{{ pgadmin_password }}"
+      no_log: true
+
+    - name: Render the native pgAdmin server definition
+      ansible.builtin.template:
+        src: pgadmin-servers.json.j2
+        dest: /var/lib/pgadmin/workshop-servers.json
+        owner: apache
+        group: apache
+        mode: '0600'
+      register: rpm_pgadmin_servers
+
+    - name: Register the workshop database for the native pgAdmin user
+      become_user: apache
+      ansible.builtin.command:
+        argv:
+          - "{{ rpm_pgadmin_python }}"
+          - "{{ rpm_pgadmin_setup }}"
+          - load-servers
+          - /var/lib/pgadmin/workshop-servers.json
+          - --replace
+          - --user
+          - "{{ pgadmin_email }}"
+      when: rpm_pgadmin_servers.changed
+
+    - name: Enable and start Apache for native pgAdmin
+      ansible.builtin.systemd_service:
+        name: "{{ rpm_pgadmin_service }}"
+        enabled: true
+        state: started
+
+    - name: Apply Apache configuration changes before checking HTTP
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for the native pgAdmin login page
+      become: false
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ port_pgadmin }}/pgadmin4/"
+        status_code: 200
+      register: rpm_pgadmin_http
+      until: rpm_pgadmin_http is succeeded
+      retries: 20
+      delay: 2
+
+  handlers:
+    - name: Restart RPM PostgreSQL
+      ansible.builtin.systemd_service:
+        name: "{{ rpm_postgres_service }}"
+        state: restarted
+
+    - name: Restart native pgAdmin
+      ansible.builtin.systemd_service:
+        name: "{{ rpm_pgadmin_service }}"
+        state: restarted
